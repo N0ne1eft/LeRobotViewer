@@ -1,0 +1,5 @@
+node_modules/
+coverage/
+.vite/
+*.tsbuildinfo
+src/generated/api-schema.ts

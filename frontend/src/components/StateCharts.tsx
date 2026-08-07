@@ -14,7 +14,7 @@ const MIN_PLOTS_PER_ROW = 1;
 const MAX_PLOTS_PER_ROW = 4;
 const DEFAULT_PLOTS_PER_ROW = 2;
 
-type FeatureKind = "state" | "action";
+type FeatureKind = "state" | "action" | "extra";
 interface TeleoperationRegion { startTime: number; endTime: number }
 interface ChartFeature {
   id: string;
@@ -42,7 +42,9 @@ function storedOrder(): string[] {
 }
 
 export function teleoperationRegions(timeline: StateTimeline | null): TeleoperationRegion[] {
-  const values = timeline?.features[0]?.dimensions[0]?.values ?? [];
+  const teleoperation = timeline?.features.find((feature) =>
+    ["teleoperated", "teleoperation", "is_teleoperated"].includes(feature.key));
+  const values = teleoperation?.dimensions[0]?.values ?? [];
   const timestamps = timeline?.timestamps ?? [];
   const length = Math.min(values.length, timestamps.length);
   const regions: TeleoperationRegion[] = [];
@@ -206,13 +208,13 @@ function VirtualChartCard({ card, currentTime, currentFrame, regions, onSeek, dr
   );
 }
 
-export function StateCharts({ timeline, actionTimeline, teleoperationTimeline, loading, error,
-  actionsLoading = false, actionsError, teleoperationLoading = false, teleoperationError,
+export function StateCharts({ timeline, actionTimeline, extraFeatureTimeline, loading, error,
+  actionsLoading = false, actionsError, extraFeaturesLoading = false, extraFeaturesError,
   currentTime, currentFrame, onSeek }: {
   timeline: StateTimeline | null; actionTimeline?: StateTimeline | null;
-  teleoperationTimeline?: StateTimeline | null; loading: boolean; error?: string;
-  actionsLoading?: boolean; actionsError?: string; teleoperationLoading?: boolean;
-  teleoperationError?: string; currentTime: number; currentFrame: number;
+  extraFeatureTimeline?: StateTimeline | null; loading: boolean; error?: string;
+  actionsLoading?: boolean; actionsError?: string; extraFeaturesLoading?: boolean;
+  extraFeaturesError?: string; currentTime: number; currentFrame: number;
   onSeek: (time: number) => void;
 }) {
   const [plotsPerRow, setPlotsPerRow] = useState(() => Math.max(MIN_PLOTS_PER_ROW,
@@ -220,11 +222,12 @@ export function StateCharts({ timeline, actionTimeline, teleoperationTimeline, l
   const cards = useMemo<ChartFeature[]>(() => [
     ...(timeline?.features ?? []).map((feature) => ({ id: `state:${feature.key}`, kind: "state" as const, feature, timestamps: timeline?.timestamps ?? [] })),
     ...(actionTimeline?.features ?? []).map((feature) => ({ id: `action:${feature.key}`, kind: "action" as const, feature, timestamps: actionTimeline?.timestamps ?? [] })),
-  ], [actionTimeline, timeline]);
+    ...(extraFeatureTimeline?.features ?? []).map((feature) => ({ id: `extra:${feature.key}`, kind: "extra" as const, feature, timestamps: extraFeatureTimeline?.timestamps ?? [] })),
+  ], [actionTimeline, extraFeatureTimeline, timeline]);
   const [order, setOrder] = useState(storedOrder);
   const [dragging, setDragging] = useState<string>();
   const draggingRef = useRef<string>();
-  const busy = loading || actionsLoading || teleoperationLoading;
+  const busy = loading || actionsLoading || extraFeaturesLoading;
   useEffect(() => {
     const ids = cards.map((card) => card.id);
     if (!ids.length) return;
@@ -241,7 +244,7 @@ export function StateCharts({ timeline, actionTimeline, teleoperationTimeline, l
     return effectiveOrder.map((id) => cards.find((card) => card.id === id))
       .filter((card): card is ChartFeature => Boolean(card));
   }, [cards, order]);
-  const regions = useMemo(() => teleoperationRegions(teleoperationTimeline ?? null), [teleoperationTimeline]);
+  const regions = useMemo(() => teleoperationRegions(extraFeatureTimeline ?? null), [extraFeatureTimeline]);
   const gridStyle = { "--state-plots-per-row": String(plotsPerRow) } as CSSProperties;
   const swapWith = (target: string) => {
     const source = draggingRef.current;
@@ -259,21 +262,21 @@ export function StateCharts({ timeline, actionTimeline, teleoperationTimeline, l
   return (
     <section className="state-section combined-charts-section">
       <div className="section-heading">
-        <div><p className="eyebrow">Signals</p><h2>State &amp; actions over time</h2></div>
+        <div><p className="eyebrow">Signals</p><h2>Features over time</h2></div>
         <div className="state-heading-controls">
           {regions.length > 0 && <span className="teleoperation-legend"><i />{regions.length} teleoperation chunks</span>}
-          <span className="state-summary">{cards.filter((card) => card.kind === "state").length} state · {cards.filter((card) => card.kind === "action").length} action</span>
+          <span className="state-summary">{cards.filter((card) => card.kind === "state").length} state · {cards.filter((card) => card.kind === "action").length} action · {cards.filter((card) => card.kind === "extra").length} extra</span>
           <label className="plot-count-control"><span>Plots per row</span><input type="range"
             min={MIN_PLOTS_PER_ROW} max={MAX_PLOTS_PER_ROW} step={1} value={plotsPerRow}
             onChange={(event) => setPlotsPerRow(Number(event.target.value))}
             aria-label="Plots per row" aria-valuetext={`${plotsPerRow} plots per row`} /><output>{plotsPerRow}</output></label>
         </div>
       </div>
-      {(error || actionsError || teleoperationError) && <div className="state-message error"><Icon name="warning" /><div><strong>Some signal data is unavailable</strong><span>{error ?? actionsError ?? teleoperationError}</span></div></div>}
+      {(error || actionsError || extraFeaturesError) && <div className="state-message error"><Icon name="warning" /><div><strong>Some signal data is unavailable</strong><span>{error ?? actionsError ?? extraFeaturesError}</span></div></div>}
       {busy && !orderedCards.length ? (
         <div className="charts-skeleton" style={gridStyle}>{[0, 1].map((item) => <div className="chart-placeholder shimmer" key={item} />)}</div>
       ) : !orderedCards.length ? (
-        <div className="state-message"><Icon name="activity" /><div><strong>No state or action observations</strong><span>No numeric state or action features were found in this episode.</span></div></div>
+        <div className="state-message"><Icon name="activity" /><div><strong>No plottable features</strong><span>No numeric state, action, or extra features were found in this episode.</span></div></div>
       ) : (
         <div className="charts-grid" style={gridStyle}>
           {orderedCards.map((card) => <VirtualChartCard key={card.id} card={card}

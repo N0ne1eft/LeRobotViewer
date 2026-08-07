@@ -387,6 +387,18 @@ export const api = {
     return normalizeTimeline(value);
   },
 
+  async getExtraFeatures(
+    datasetId: string,
+    episodeId: string | number,
+    signal?: AbortSignal,
+  ): Promise<StateTimeline> {
+    const value = await request(
+      `/datasets/${encodeURIComponent(datasetId)}/episodes/${encodeURIComponent(episodeId)}/extra-features`,
+      { signal },
+    );
+    return normalizeTimeline(value);
+  },
+
   async startProxy(
     datasetId: string,
     episodeId: string | number,

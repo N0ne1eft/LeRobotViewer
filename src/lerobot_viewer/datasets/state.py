@@ -212,7 +212,7 @@ def timeline_from_arrow(
                     values = values[:dimension_count]
             parsed_values: list[float | None] = []
             for value in values:
-                parsed = json_safe_number(value)
+                parsed = float(value) if isinstance(value, bool) else json_safe_number(value)
                 if value is not None and parsed is None:
                     invalid_values = True
                 parsed_values.append(parsed)
@@ -338,4 +338,5 @@ def _is_numeric_arrow_type(data_type: pa.DataType) -> bool:
         pa.types.is_integer(current)
         or pa.types.is_floating(current)
         or pa.types.is_decimal(current)
+        or pa.types.is_boolean(current)
     )

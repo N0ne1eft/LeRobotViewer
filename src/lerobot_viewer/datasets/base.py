@@ -348,6 +348,26 @@ class DatasetAdapter(ABC):
             warnings=warnings,
         )
 
+    def extra_feature_timeline(self, episode_index: int) -> StateTimeline:
+        record = self._get_record(episode_index)
+        selected = tuple(
+            feature
+            for feature in self.features
+            if feature.kind in (FeatureKind.TELEOPERATION, FeatureKind.OTHER)
+            and is_plottable_feature_dtype(feature.dtype)
+        )
+        table, warnings = self._load_state_table(record, selected)
+        from lerobot_viewer.datasets.state import timeline_from_arrow
+
+        return timeline_from_arrow(
+            dataset_id=self.dataset_id,
+            episode_index=record.episode_index,
+            fps=self.fps,
+            table=table,
+            features=selected,
+            warnings=warnings,
+        )
+
     def debug_events(self, episode_index: int) -> DebugEventTimeline:
         """Read optional frame-keyed events from ``meta/debug`` without mutating it."""
 
@@ -588,9 +608,10 @@ def classify_feature(key: str, dtype: str) -> FeatureKind:
     if key in {"action", "actions", "cmd_actions"} or key.startswith("action."):
         return FeatureKind.ACTION if is_numeric_feature_dtype(dtype) else FeatureKind.OTHER
     if key in {"teleoperated", "teleoperation", "is_teleoperated"}:
-        return FeatureKind.TELEOPERATION if is_numeric_feature_dtype(dtype) else FeatureKind.OTHER
+        return FeatureKind.TELEOPERATION if is_plottable_feature_dtype(dtype) else FeatureKind.OTHER
     if key in {
         "timestamp",
+        "timestep",
         "frame_index",
         "episode_index",
         "index",
@@ -608,6 +629,11 @@ def is_numeric_feature_dtype(dtype: str) -> bool:
 
     normalized = dtype.strip().casefold().rsplit(".", 1)[-1]
     return _NUMERIC_DTYPE.fullmatch(normalized) is not None
+
+
+def is_plottable_feature_dtype(dtype: str) -> bool:
+    normalized = dtype.strip().casefold().rsplit(".", 1)[-1]
+    return normalized in {"bool", "boolean"} or is_numeric_feature_dtype(dtype)
 
 
 def media_source(

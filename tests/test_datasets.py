@@ -73,7 +73,9 @@ def _make_v2(root: Path) -> Path:
                 "shape": [2],
                 "names": ["target_a", "target_b"],
             },
-            "teleoperated": {"dtype": "int64", "shape": [1], "names": None},
+            "teleoperated": {"dtype": "bool", "shape": [1], "names": None},
+            "weight": {"dtype": "float32", "shape": [1], "names": None},
+            "timestep": {"dtype": "int64", "shape": [1], "names": None},
             "timestamp": {"dtype": "float32", "shape": [1], "names": None},
             "frame_index": {"dtype": "int64", "shape": [1], "names": None},
             "episode_index": {"dtype": "int64", "shape": [1], "names": None},
@@ -133,7 +135,9 @@ def _make_v2(root: Path) -> Path:
         {
             "observation.state": [[1.0, 2.0], [3.0, 4.0]],
             "action": [[0.1, 0.2], [0.3, 0.4]],
-            "teleoperated": [[0], [1]],
+            "teleoperated": [[False], [True]],
+            "weight": [[0.5], [0.6]],
+            "timestep": [[0], [1]],
             "timestamp": [0.0, 0.1],
             "frame_index": [0, 1],
             "episode_index": [0, 0],
@@ -144,7 +148,9 @@ def _make_v2(root: Path) -> Path:
         {
             "observation.state": [[5.0, 6.0], [7.0, 8.0], [float("nan"), 9.0]],
             "action": [[0.5, 0.6], [0.7, 0.8], [0.9, 1.0]],
-            "teleoperated": [[0], [1], [1]],
+            "teleoperated": [[False], [True], [True]],
+            "weight": [[0.7], [0.8], [0.9]],
+            "timestep": [[0], [1], [2]],
             # Invalid/non-monotonic timestamps must trigger whole-episode
             # frame/fps fallback rather than mixing two clocks.
             "timestamp": [7.0, 6.0, 8.0],
@@ -316,6 +322,9 @@ def test_discovery_browse_pagination_and_v2_timeline(tmp_path: Path) -> None:
     assert actions.features[0].dimensions[0].values == (0.5, 0.7, 0.9)
     teleoperation = adapter.teleoperation_timeline(1)
     assert teleoperation.features[0].dimensions[0].values == (0, 1, 1)
+    extras = adapter.extra_feature_timeline(1)
+    assert [feature.feature_key for feature in extras.features] == ["teleoperated", "weight"]
+    assert extras.features[1].dimensions[0].values == (0.7, 0.8, 0.9)
 
     debug = adapter.debug_events(1)
     assert [event.event for event in debug.events] == [

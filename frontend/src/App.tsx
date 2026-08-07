@@ -148,17 +148,17 @@ export default function App() {
   const [manifest, setManifest] = useState<EpisodeManifest | null>(null);
   const [timeline, setTimeline] = useState<StateTimeline | null>(null);
   const [actionTimeline, setActionTimeline] = useState<StateTimeline | null>(null);
-  const [teleoperationTimeline, setTeleoperationTimeline] = useState<StateTimeline | null>(null);
+  const [extraFeatureTimeline, setExtraFeatureTimeline] = useState<StateTimeline | null>(null);
   const [debugEvents, setDebugEvents] = useState<DebugEventTimeline | null>(null);
   const [manifestLoading, setManifestLoading] = useState(false);
   const [stateLoading, setStateLoading] = useState(false);
   const [actionsLoading, setActionsLoading] = useState(false);
-  const [teleoperationLoading, setTeleoperationLoading] = useState(false);
+  const [extraFeaturesLoading, setExtraFeaturesLoading] = useState(false);
   const [debugEventsLoading, setDebugEventsLoading] = useState(false);
   const [manifestError, setManifestError] = useState<string>();
   const [stateError, setStateError] = useState<string>();
   const [actionsError, setActionsError] = useState<string>();
-  const [teleoperationError, setTeleoperationError] = useState<string>();
+  const [extraFeaturesError, setExtraFeaturesError] = useState<string>();
   const [debugEventsError, setDebugEventsError] = useState<string>();
   const [helpOpen, setHelpOpen] = useState(false);
   const [sidebarsHidden, setSidebarsHidden] = useState(initialSidebarsHidden);
@@ -223,7 +223,7 @@ export default function App() {
     setManifest(null);
     setTimeline(null);
     setActionTimeline(null);
-    setTeleoperationTimeline(null);
+    setExtraFeatureTimeline(null);
     setDebugEvents(null);
     setEpisodes([]);
     setEpisodeTotal(0);
@@ -280,18 +280,18 @@ export default function App() {
     setManifest(null);
     setTimeline(null);
     setActionTimeline(null);
-    setTeleoperationTimeline(null);
+    setExtraFeatureTimeline(null);
     setDebugEvents(null);
     setManifestError(undefined);
     setStateError(undefined);
     setActionsError(undefined);
-    setTeleoperationError(undefined);
+    setExtraFeaturesError(undefined);
     setDebugEventsError(undefined);
     if (!selectedDataset || !selectedEpisode) return () => abort.abort();
     setManifestLoading(true);
     setStateLoading(true);
     setActionsLoading(true);
-    setTeleoperationLoading(true);
+    setExtraFeaturesLoading(true);
     setDebugEventsLoading(true);
     void api
       .getManifest(selectedDataset.id, selectedEpisode.index, abort.signal)
@@ -338,15 +338,15 @@ export default function App() {
         setActionsLoading(false);
       });
     void api
-      .getTeleoperation(selectedDataset.id, selectedEpisode.index, abort.signal)
+      .getExtraFeatures(selectedDataset.id, selectedEpisode.index, abort.signal)
       .then((value) => {
-        setTeleoperationTimeline(value);
-        setTeleoperationLoading(false);
+        setExtraFeatureTimeline(value);
+        setExtraFeaturesLoading(false);
       })
       .catch((reason) => {
         if (abort.signal.aborted) return;
-        setTeleoperationError(errorMessage(reason));
-        setTeleoperationLoading(false);
+        setExtraFeaturesError(errorMessage(reason));
+        setExtraFeaturesLoading(false);
       });
     return () => abort.abort();
   }, [selectedDataset, selectedEpisode]);
@@ -514,13 +514,13 @@ export default function App() {
                 <StateCharts
                   timeline={timeline}
                   actionTimeline={actionTimeline}
-                  teleoperationTimeline={teleoperationTimeline}
+                  extraFeatureTimeline={extraFeatureTimeline}
                   loading={stateLoading}
                   actionsLoading={actionsLoading}
-                  teleoperationLoading={teleoperationLoading}
+                  extraFeaturesLoading={extraFeaturesLoading}
                   error={stateError}
                   actionsError={actionsError}
-                  teleoperationError={teleoperationError}
+                  extraFeaturesError={extraFeaturesError}
                   currentTime={controller.currentTime}
                   currentFrame={controller.frame}
                   onSeek={(time) => void controller.seekFrame(Math.round(time * controller.fps))}

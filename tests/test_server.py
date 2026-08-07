@@ -81,7 +81,9 @@ def _make_v2(root: Path) -> tuple[Path, dict[int, bytes]]:
                 "shape": [2],
                 "names": ["target_x", "target_y"],
             },
-            "teleoperated": {"dtype": "int64", "shape": [1]},
+            "teleoperated": {"dtype": "bool", "shape": [1]},
+            "weight": {"dtype": "float32", "shape": [1]},
+            "timestep": {"dtype": "int64", "shape": [1]},
             "timestamp": {"dtype": "float32", "shape": [1]},
             "frame_index": {"dtype": "int64", "shape": [1]},
             "episode_index": {"dtype": "int64", "shape": [1]},
@@ -122,7 +124,9 @@ def _make_v2(root: Path) -> tuple[Path, dict[int, bytes]]:
         {
             "observation.state": [[1.0, 2.0], [3.0, 4.0]],
             "action": [[0.1, 0.2], [0.3, 0.4]],
-            "teleoperated": [[0], [1]],
+            "teleoperated": [[False], [True]],
+            "weight": [[0.5], [0.6]],
+            "timestep": [[0], [1]],
             "timestamp": [0.0, 0.1],
             "frame_index": [0, 1],
             "episode_index": [0, 0],
@@ -133,7 +137,9 @@ def _make_v2(root: Path) -> tuple[Path, dict[int, bytes]]:
         {
             "observation.state": [[5.0, 6.0], [7.0, 8.0], [float("nan"), 9.0]],
             "action": [[0.5, 0.6], [0.7, 0.8], [0.9, 1.0]],
-            "teleoperated": [[0], [1], [1]],
+            "teleoperated": [[False], [True], [True]],
+            "weight": [[0.7], [0.8], [0.9]],
+            "timestep": [[0], [1], [2]],
             # Exercise the API's all-or-nothing frame/fps timestamp fallback.
             "timestamp": [7.0, 6.0, 8.0],
             "frame_index": [0, 1, 2],
@@ -482,6 +488,17 @@ async def test_v2_manifest_degraded_camera_and_json_safe_state(
     assert teleoperation["timestamps"] == pytest.approx([0.0, 0.1, 0.2])
     assert teleoperation["features"][0]["key"] == "teleoperated"
     assert teleoperation["features"][0]["dimensions"][0]["values"] == [0, 1, 1]
+
+    extras_response = await viewer.client.get(
+        f"/api/v1/datasets/{dataset_id}/episodes/1/extra-features"
+    )
+    assert extras_response.status_code == 200
+    extras = extras_response.json()
+    assert [feature["key"] for feature in extras["features"]] == [
+        "teleoperated",
+        "weight",
+    ]
+    assert extras["features"][1]["dimensions"][0]["values"] == [0.7, 0.8, 0.9]
 
 
 async def test_v3_shared_shard_offsets_manifest_and_state(

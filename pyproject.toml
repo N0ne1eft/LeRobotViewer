@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "lerobot-viewer"
-version = "0.1.0"
+version = "0.1.1"
 description = "A fast, read-only local viewer for LeRobot v2 and v3 datasets"
 readme = "README.md"
 requires-python = ">=3.10"

@@ -755,6 +755,33 @@ def create_app(settings: Settings) -> FastAPI:
         )
 
     @app.get(
+        "/api/v1/datasets/{dataset_id}/episodes/{episode_index}/extra-features",
+        response_model=StateTimelineResponse,
+    )
+    async def extra_features(dataset_id: str, episode_index: int) -> StateTimelineResponse:
+        adapter = runtime.adapter(dataset_id)
+        timeline = await asyncio.to_thread(adapter.extra_feature_timeline, episode_index)
+        return StateTimelineResponse(
+            timestamps=list(timeline.timestamps),
+            frame_indices=list(timeline.frame_indices),
+            features=[
+                StateFeatureResponse(
+                    key=feature.feature_key,
+                    label=feature.feature_key,
+                    dimensions=[
+                        StateDimensionResponse(name=dimension.name, values=list(dimension.values))
+                        for dimension in feature.dimensions
+                    ],
+                )
+                for feature in timeline.features
+            ],
+            warnings=[
+                _redact_runtime_paths(runtime, warning.message)
+                for warning in timeline.warnings
+            ],
+        )
+
+    @app.get(
         "/api/v1/datasets/{dataset_id}/episodes/{episode_index}/media/{media_id}",
         operation_id="get_source_media",
     )

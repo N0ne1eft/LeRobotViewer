@@ -2041,6 +2041,12 @@ kbd {
   background: var(--red-soft);
 }
 
+.feature-kind-badge.extra {
+  color: var(--green);
+  border-color: color-mix(in srgb, var(--green) 28%, transparent);
+  background: var(--green-soft);
+}
+
 .drag-handle {
   display: grid;
   place-items: center;

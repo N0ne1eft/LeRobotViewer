@@ -47,4 +47,26 @@ describe("state plot density", () => {
       { startTime: 0.4, endTime: 0.5 },
     ]);
   });
+
+  it("puts extra feature cards after state and action cards", () => {
+    const feature = (key: string): StateTimeline => ({
+      timestamps: [],
+      features: [{ key, label: key, dimensions: [{ name: "dim_0", values: [] }] }],
+    });
+    const view = render(<StateCharts {...props} loading={false}
+      timeline={feature("observation.state")}
+      actionTimeline={feature("action")}
+      extraFeatureTimeline={{
+        timestamps: [],
+        features: [
+          { key: "teleoperated", label: "teleoperated", dimensions: [{ name: "dim_0", values: [] }] },
+          { key: "weight", label: "weight", dimensions: [{ name: "dim_0", values: [] }] },
+        ],
+      }} />);
+
+    expect(Array.from(view.container.querySelectorAll("[data-plot-id]"))
+      .map((node) => node.getAttribute("data-plot-id"))).toEqual([
+        "state:observation.state", "action:action", "extra:teleoperated", "extra:weight",
+      ]);
+  });
 });

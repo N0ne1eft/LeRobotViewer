@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import json
 import math
 import re
@@ -42,6 +43,7 @@ _NUMERIC_DTYPE = re.compile(
 )
 _MAX_DEBUG_FILE_BYTES = 32 * 1024 * 1024
 _MAX_DEBUG_EVENTS = 100_000
+_MAX_EXPANDED_DIMENSION_NAMES = 4096
 
 
 @dataclass(frozen=True, slots=True)
@@ -150,17 +152,7 @@ class DatasetAdapter(ABC):
         else:
             raise InvalidDatasetError(f"Feature {key!r} has an invalid shape")
 
-        raw_names = raw.get("names")
-        if raw_names is None:
-            names: tuple[str, ...] = ()
-        elif isinstance(raw_names, Sequence) and not isinstance(
-            raw_names, (str, bytes, bytearray)
-        ):
-            if any(not isinstance(value, str) for value in raw_names):
-                raise InvalidDatasetError(f"Feature {key!r} has invalid dimension names")
-            names = tuple(raw_names)
-        else:
-            raise InvalidDatasetError(f"Feature {key!r} has invalid dimension names")
+        names = _parse_feature_names(key, raw.get("names"), shape)
         kind = classify_feature(key, dtype)
         video = None
         if kind in (FeatureKind.VIDEO, FeatureKind.IMAGE):
@@ -695,6 +687,54 @@ def unavailable_media_source(
         available=False,
         warning=warning,
     )
+
+
+def _parse_feature_names(
+    key: str, raw_names: Any, shape: tuple[int, ...]
+) -> tuple[str, ...]:
+    if raw_names is None:
+        return ()
+    if isinstance(raw_names, Sequence) and not isinstance(
+        raw_names, (str, bytes, bytearray)
+    ):
+        if any(not isinstance(value, str) for value in raw_names):
+            raise InvalidDatasetError(f"Feature {key!r} has invalid dimension names")
+        return tuple(raw_names)
+    if isinstance(raw_names, Mapping):
+        axes: list[tuple[str, tuple[str, ...] | None]] = []
+        for axis_key, axis_values in raw_names.items():
+            if not isinstance(axis_key, str):
+                raise InvalidDatasetError(f"Feature {key!r} has invalid dimension names")
+            if axis_values is None:
+                axes.append((axis_key, None))
+            elif isinstance(axis_values, Sequence) and not isinstance(
+                axis_values, (str, bytes, bytearray)
+            ):
+                if any(not isinstance(value, str) for value in axis_values):
+                    raise InvalidDatasetError(f"Feature {key!r} has invalid dimension names")
+                axes.append((axis_key, tuple(axis_values)))
+            else:
+                raise InvalidDatasetError(f"Feature {key!r} has invalid dimension names")
+
+        if not axes or all(values is None for _, values in axes):
+            return ()
+        if len(axes) == 1:
+            values = axes[0][1]
+            return values if values is not None else ()
+
+        dimension_count = math.prod(shape) if shape else 1
+        if len(axes) != len(shape) or dimension_count > _MAX_EXPANDED_DIMENSION_NAMES:
+            return ()
+        axis_labels: list[tuple[str, ...]] = []
+        for (_axis_key, values), size in zip(axes, shape, strict=True):
+            if values is None:
+                axis_labels.append(tuple(str(index) for index in range(size)))
+            elif len(values) == size:
+                axis_labels.append(values)
+            else:
+                return ()
+        return tuple(".".join(parts) for parts in itertools.product(*axis_labels))
+    raise InvalidDatasetError(f"Feature {key!r} has invalid dimension names")
 
 
 def _optional_string(value: Any) -> str | None:

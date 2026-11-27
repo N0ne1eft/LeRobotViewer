@@ -571,3 +571,98 @@ def test_state_features_require_numeric_declaration_and_arrow_column(
     assert "non_numeric_state_column" in {warning.code for warning in timeline.warnings}
     assert json_safe_number("not-a-number") is None
     assert json_safe_number(object()) is None
+
+
+def test_mapping_feature_dimension_names_are_supported_and_validated(
+    tmp_path: Path,
+) -> None:
+    dataset = _make_v3(tmp_path)
+    info_path = dataset / "meta" / "info.json"
+    info = json.loads(info_path.read_text(encoding="utf-8"))
+    info["features"]["observation.state.pose"]["names"] = {"axes": ["x", "y"]}
+    info["features"]["observation.target_uv"] = {
+        "dtype": "float32",
+        "shape": [2, 2],
+        "names": {"cameras": ["head", "palm"], "coords": ["u", "v"]},
+    }
+    info["features"]["observation.camera_extrinsics"] = {
+        "dtype": "float32",
+        "shape": [2, 2, 2],
+        "names": {"cameras": ["head", "palm"], "matrix": ["row", "col"]},
+    }
+    info["features"]["observation.images.camera"]["names"] = {
+        "height": None,
+        "width": None,
+        "channels": ["r", "g", "b"],
+    }
+    _write_json(info_path, info)
+
+    data_path = dataset / "data" / "chunk-000" / "file-000.parquet"
+    _write_parquet(
+        data_path,
+        {
+            "observation.state.pose": [
+                [0.0, 0.5],
+                [1.0, 1.5],
+                [10.0, 10.5],
+                [11.0, 11.5],
+                [12.0, 12.5],
+            ],
+            "observation.target_uv": [
+                [[0.1, 0.2], [0.3, 0.4]],
+                [[0.5, 0.6], [0.7, 0.8]],
+                [[0.1, 0.2], [0.3, 0.4]],
+                [[0.5, 0.6], [0.7, 0.8]],
+                [[0.9, 1.0], [1.1, 1.2]],
+            ],
+            "observation.camera_extrinsics": [
+                [[[1.0, 0.0], [0.0, 1.0]], [[2.0, 0.0], [0.0, 2.0]]]
+                for _ in range(5)
+            ],
+            "action": [[0.0, 0.1], [0.2, 0.3], [1.0, 1.1], [1.2, 1.3], [1.4, 1.5]],
+            "teleoperated": [[0], [1], [0], [1], [1]],
+            "timestamp": [0.0, 0.05, 0.0, 0.05, 0.1],
+            "frame_index": [0, 1, 0, 1, 2],
+            "episode_index": [0, 0, 1, 1, 1],
+            "observation.images.embedded": [b"a", b"b", b"c", b"d", b"e"],
+        },
+    )
+
+    adapter = DatasetRegistry(tmp_path).open("v3_dataset")
+    state = adapter.state_timeline(0)
+    assert [dim.name for dim in state.features[0].dimensions] == ["x", "y"]
+
+    extras = adapter.extra_feature_timeline(0)
+    extra_by_key = {feature.feature_key: feature for feature in extras.features}
+    assert [dim.name for dim in extra_by_key["observation.target_uv"].dimensions] == [
+        "head.u",
+        "head.v",
+        "palm.u",
+        "palm.v",
+    ]
+    assert extra_by_key["observation.target_uv"].dimensions[0].values == pytest.approx(
+        (0.1, 0.5)
+    )
+    assert [
+        dim.name for dim in extra_by_key["observation.camera_extrinsics"].dimensions
+    ] == [f"dim_{index}" for index in range(8)]
+
+    invalid = tmp_path / "invalid_mapping_names"
+    _write_json(
+        invalid / "meta" / "info.json",
+        {
+            "codebase_version": "v3.0",
+            "total_episodes": 0,
+            "total_frames": 0,
+            "fps": 30,
+            "features": {
+                "observation.state": {
+                    "dtype": "float32",
+                    "shape": [2],
+                    "names": {"axes": "not-a-list"},
+                }
+            },
+        },
+    )
+    with pytest.raises(InvalidDatasetError):
+        DatasetRegistry(tmp_path).open("invalid_mapping_names")
